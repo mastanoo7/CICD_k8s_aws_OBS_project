@@ -1,0 +1,262 @@
+name: ecom-ci-cd
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION_A: us-east-1
+  AWS_REGION_B: eu-west-1
+  ECR_ACCOUNT_ID: ${{ secrets.ECR_ACCOUNT_ID }}
+  ECR_REPO_PREFIX: ecom
+
+jobs:
+  build_test_scan:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [api-gateway, catalog, cart, order, payment, search]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+          cache: true
+
+      - name: Unit tests
+        working-directory: services/${{ matrix.service }}
+        run: |
+          go test ./...
+
+      - name: SAST (gosec)
+        uses: securego/gosec@master
+        with:
+          args: ./services/${{ matrix.service }}/...
+
+      - name: Dependency vuln scan (govulncheck)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./services/${{ matrix.service }}/...
+
+      - name: Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: table
+          exit-code: "1"
+          severity: "CRITICAL,HIGH"
+
+  docker_build_push_dev:
+    if: github.event_name == 'push'
+    needs: [build_test_scan]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [api-gateway, catalog, cart, order, payment, search]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC) - Region A
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GHA_OIDC_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION_A }}
+
+      - name: Login to ECR (Region A)
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Configure AWS credentials (OIDC) - Region B
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GHA_OIDC_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION_B }}
+
+      - name: Login to ECR (Region B)
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build once, push to both regions
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          IMAGE_A="${ECR_ACCOUNT_ID}.dkr.ecr.${AWS_REGION_A}.amazonaws.com/${ECR_REPO_PREFIX}/${{ matrix.service }}:${IMAGE_TAG}"
+          IMAGE_B="${ECR_ACCOUNT_ID}.dkr.ecr.${AWS_REGION_B}.amazonaws.com/${ECR_REPO_PREFIX}/${{ matrix.service }}:${IMAGE_TAG}"
+          docker build -t "$IMAGE_A" -t "$IMAGE_B" "services/${{ matrix.service }}"
+          docker push "$IMAGE_A"
+          docker push "$IMAGE_B"
+          echo "IMAGE=$IMAGE_A" >> $GITHUB_ENV
+
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: table
+          exit-code: "1"
+          severity: "CRITICAL,HIGH"
+
+  deploy_dev:
+    if: github.event_name == 'push'
+    needs: [docker_build_push_dev]
+    runs-on: ubuntu-latest
+    environment: dev
+    strategy:
+      fail-fast: false
+      matrix:
+        region: [us-east-1, eu-west-1]
+        include:
+          - region: us-east-1
+            cluster: ecom-dev-eks-a
+          - region: eu-west-1
+            cluster: ecom-dev-eks-b
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GHA_OIDC_ROLE_ARN }}
+          aws-region: ${{ matrix.region }}
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.30.0
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Configure kubeconfig
+        run: |
+          aws eks update-kubeconfig --name ${{ matrix.cluster }} --region ${{ matrix.region }}
+
+      - name: Deploy services to dev (Helm)
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          kubectl apply -f k8s/namespaces/namespaces.yaml
+          for svc in api-gateway catalog cart order payment search; do
+            REPO="${ECR_ACCOUNT_ID}.dkr.ecr.${{ matrix.region }}.amazonaws.com/${ECR_REPO_PREFIX}/${svc}"
+            helm upgrade --install "$svc" "charts/$svc" \
+              --namespace ecom --create-namespace \
+              --set image.repository="$REPO" \
+              --set image.tag="$IMAGE_TAG" \
+              --set-string ingress.host="dev-api.example.com"
+          done
+
+  integration_tests_dev:
+    if: github.event_name == 'push'
+    needs: [deploy_dev]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Smoke test placeholder
+        run: |
+          echo "Run integration tests here (newman/k6/postman/etc)."
+
+  deploy_staging:
+    if: github.event_name == 'push'
+    needs: [integration_tests_dev]
+    runs-on: ubuntu-latest
+    environment: staging
+    strategy:
+      fail-fast: false
+      matrix:
+        region: [us-east-1, eu-west-1]
+        include:
+          - region: us-east-1
+            cluster: ecom-staging-eks-a
+          - region: eu-west-1
+            cluster: ecom-staging-eks-b
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GHA_OIDC_ROLE_ARN }}
+          aws-region: ${{ matrix.region }}
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.30.0
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Configure kubeconfig
+        run: |
+          aws eks update-kubeconfig --name ${{ matrix.cluster }} --region ${{ matrix.region }}
+
+      - name: Deploy services to staging (Helm)
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          kubectl apply -f k8s/namespaces/namespaces.yaml
+          for svc in api-gateway catalog cart order payment search; do
+            REPO="${ECR_ACCOUNT_ID}.dkr.ecr.${{ matrix.region }}.amazonaws.com/${ECR_REPO_PREFIX}/${svc}"
+            helm upgrade --install "$svc" "charts/$svc" \
+              --namespace ecom --create-namespace \
+              --set image.repository="$REPO" \
+              --set image.tag="$IMAGE_TAG" \
+              --set-string ingress.host="staging-api.example.com"
+          done
+
+  deploy_prod:
+    if: github.event_name == 'push'
+    needs: [deploy_staging]
+    runs-on: ubuntu-latest
+    environment: production
+    strategy:
+      fail-fast: false
+      matrix:
+        region: [us-east-1, eu-west-1]
+        include:
+          - region: us-east-1
+            cluster: ecom-prod-eks-a
+          - region: eu-west-1
+            cluster: ecom-prod-eks-b
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GHA_OIDC_ROLE_ARN }}
+          aws-region: ${{ matrix.region }}
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.30.0
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Configure kubeconfig
+        run: |
+          aws eks update-kubeconfig --name ${{ matrix.cluster }} --region ${{ matrix.region }}
+
+      - name: Deploy services to production (Helm)
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          kubectl apply -f k8s/namespaces/namespaces.yaml
+          for svc in api-gateway catalog cart order payment search; do
+            REPO="${ECR_ACCOUNT_ID}.dkr.ecr.${{ matrix.region }}.amazonaws.com/${ECR_REPO_PREFIX}/${svc}"
+            helm upgrade --install "$svc" "charts/$svc" \
+              --namespace ecom --create-namespace \
+              --set image.repository="$REPO" \
+              --set image.tag="$IMAGE_TAG" \
+              --set-string ingress.host="api.example.com"
+          done
+

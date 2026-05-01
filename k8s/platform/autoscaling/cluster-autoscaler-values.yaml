@@ -1,0 +1,13 @@
+autoDiscovery:
+  clusterName: PLACEHOLDER_CLUSTER_NAME
+awsRegion: PLACEHOLDER_AWS_REGION
+rbac:
+  create: true
+extraArgs:
+  balance-similar-node-groups: "true"
+  skip-nodes-with-system-pods: "false"
+  skip-nodes-with-local-storage: "false"
+  expander: least-waste
+  scale-down-delay-after-add: 10m
+  scale-down-unneeded-time: 10m
+

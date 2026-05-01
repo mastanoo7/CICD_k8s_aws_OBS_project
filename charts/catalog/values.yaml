@@ -1,0 +1,31 @@
+image:
+  repository: ""
+  tag: ""
+
+service:
+  port: 8080
+
+resources:
+  requests:
+    cpu: "200m"
+    memory: "256Mi"
+  limits:
+    cpu: "2"
+    memory: "1Gi"
+
+env:
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger-collector.ecom-observability.svc:4318"
+
+ingress:
+  enabled: false
+  host: ""
+
+canary:
+  steps:
+    - setWeight: 10
+    - pause: { duration: 2m }
+    - setWeight: 25
+    - pause: { duration: 5m }
+    - setWeight: 50
+    - pause: { duration: 10m }
+

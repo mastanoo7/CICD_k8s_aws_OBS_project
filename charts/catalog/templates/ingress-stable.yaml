@@ -1,0 +1,21 @@
+{{- if .Values.ingress.enabled -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "ecom.fullname" . }}
+  annotations:
+    kubernetes.io/ingress.class: nginx
+spec:
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /v1/products
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "ecom.fullname" . }}-stable
+                port:
+                  number: {{ .Values.service.port }}
+{{- end -}}
+

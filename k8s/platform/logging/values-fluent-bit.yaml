@@ -1,0 +1,19 @@
+serviceAccount:
+  create: true
+
+config:
+  outputs: |
+    # Production: send logs to OpenSearch (SigV4) or CloudWatch.
+    # This output is wired for OpenSearch; set these values via Helm --set or values overlay:
+    # - OPENSEARCH_HOST, AWS_REGION, OPENSEARCH_PORT (443), OPENSEARCH_INDEX
+    [OUTPUT]
+        Name            opensearch
+        Match           *
+        Host            ${OPENSEARCH_HOST}
+        Port            ${OPENSEARCH_PORT}
+        Index           ${OPENSEARCH_INDEX}
+        AWS_Auth        On
+        AWS_Region      ${AWS_REGION}
+        tls             On
+        Suppress_Type_Name On
+

@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ecom
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ecom-observability
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ecom-platform
+

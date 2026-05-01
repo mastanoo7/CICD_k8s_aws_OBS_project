@@ -1,0 +1,11 @@
+go 1.23
+
+use (
+  ./api-gateway
+  ./catalog
+  ./cart
+  ./order
+  ./payment
+  ./search
+)
+

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ecom-common
+description: Common templates/helpers for ecom services
+type: library
+version: 0.1.0
+

@@ -1,0 +1,20 @@
+image:
+  repository: ""
+  tag: ""
+
+service:
+  port: 8080
+
+replicaCount: 3
+
+resources:
+  requests:
+    cpu: "200m"
+    memory: "256Mi"
+  limits:
+    cpu: "2"
+    memory: "2Gi"
+
+env:
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger-collector.ecom-observability.svc:4318"
+

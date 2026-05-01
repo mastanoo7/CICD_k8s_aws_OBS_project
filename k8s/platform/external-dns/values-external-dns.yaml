@@ -1,0 +1,10 @@
+provider: aws
+policy: sync
+registry: txt
+txtOwnerId: ecom-external-dns
+domainFilters: []
+extraArgs:
+  - --aws-zone-type=public
+serviceAccount:
+  create: true
+

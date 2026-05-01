@@ -1,0 +1,7 @@
+clusterName: PLACEHOLDER_CLUSTER_NAME
+region: PLACEHOLDER_AWS_REGION
+serviceAccount:
+  create: true
+  annotations:
+    eks.amazonaws.com/role-arn: "REPLACE_WITH_IRSA_ROLE_ARN"
+

@@ -1,0 +1,8 @@
+provisionDataStore:
+  cassandra: false
+allInOne:
+  enabled: true
+  extraEnv:
+    - name: COLLECTOR_OTLP_ENABLED
+      value: "true"
+

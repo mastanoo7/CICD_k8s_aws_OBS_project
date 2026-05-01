@@ -1,0 +1,17 @@
+controller:
+  replicaCount: 2
+  service:
+    type: LoadBalancer
+    externalTrafficPolicy: Local
+    annotations:
+      service.beta.kubernetes.io/aws-load-balancer-type: "external"
+      service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: "ip"
+      service.beta.kubernetes.io/aws-load-balancer-scheme: "internet-facing"
+  config:
+    use-forwarded-headers: "true"
+    compute-full-forwarded-for: "true"
+  metrics:
+    enabled: true
+  admissionWebhooks:
+    enabled: true
+

@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ingress-nginx
+---
+# Install ingress-nginx via Helm (see `scripts/deploy/platform-bootstrap.ps1`).
+# This file intentionally contains only the namespace to remain tool-agnostic.
+

@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ecom.fullname" . }}-stable
+  labels:
+    {{- include "ecom.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: {{ include "ecom.fullname" . }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ecom.fullname" . }}-canary
+  labels:
+    {{- include "ecom.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: {{ include "ecom.fullname" . }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+
